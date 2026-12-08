@@ -7,22 +7,18 @@ import android.text.TextUtils;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.typeblog.socks.R;
 import static net.typeblog.socks.util.Constants.*;
 
 public class ProfileManager {
 
     private final SharedPreferences mPref;
-    private final Context mContext;
-
     public ProfileManager(Context context) {
-        mContext = context;
-        mPref = mContext.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+        mPref = context.getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
 
     private List<String> getProfileList() {
         List<String> mProfiles = new ArrayList<>();
-        mProfiles.add(mContext.getString(R.string.prof_default));
+        mProfiles.add(DEFAULT_PROFILE);
 
         String[] profiles = mPref.getString(PREF_PROFILE, "").split("\n");
 
@@ -47,7 +43,7 @@ public class ProfileManager {
     }
 
     public Profile getDefault() {
-        return new Profile(mPref, mPref.getString(PREF_LAST_PROFILE, getProfileList().get(0)));
+        return new Profile(mPref, mPref.getString(PREF_LAST_PROFILE, DEFAULT_PROFILE));
     }
 
     public void switchDefault(String name) {

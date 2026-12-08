@@ -1,7 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <string name="app_name">SocksDroid</string>
+    <string name="app_name">SocksDroid RU</string>
+    <string name="dashboard_name" translatable="false">SocksDroid</string>
+    <string name="dashboard_protocol" translatable="false">SOCKS5</string>
+    <string name="dashboard_settings">Settings</string>
+    <string name="dashboard_exit">Proxy exit country</string>
+    <string name="status_idle">Disconnected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_disconnecting">Disconnecting…</string>
+    <string name="status_failed">Could not connect</string>
+    <string name="status_blocked">Network blocked</string>
+    <string name="hint_blocked">Waiting for the proxy to recover</string>
+    <string name="kill_switch">Kill Switch</string>
+    <string name="kill_switch_summary">Routes all apps through the VPN and blocks internet access when the proxy fails. Applies on the next connection.</string>
+    <string name="android_vpn_settings">Android VPN settings</string>
+    <string name="android_vpn_settings_summary">Use Always-on VPN and Block connections without VPN to protect traffic if Android stops the service or restarts.</string>
+    <string name="release_guard_title">Disconnect the VPN?</string>
+    <string name="release_guard_confirm">Disconnecting ends Kill Switch protection for this session. Apps may connect directly unless Android blocks connections without VPN.</string>
+    <string name="release_guard_button">Disconnect</string>
+    <string name="persistent_notification">Persistent notification</string>
+    <string name="persistent_notification_summary">Show connection status and proxy country, including after disconnecting. Android notifications must be allowed.</string>
+    <string name="notification_title">SocksDroid · %s</string>
+    <string name="notification_country_unavailable">Proxy country unavailable</string>
+    <string name="action_connect">Tap to connect</string>
+    <string name="action_disconnect">Tap to disconnect</string>
+    <string name="action_retry">Tap to retry</string>
+    <string name="hint_connecting">Starting the SOCKS5 tunnel</string>
+    <string name="hint_disconnecting">Closing the SOCKS5 tunnel</string>
+    <string name="country_idle">Available after connecting</string>
+    <string name="country_detecting">Checking exit IP…</string>
+    <string name="country_unknown">Could not determine country</string>
+    <string name="settings_interface">Interface</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_about">About</string>
+    <string name="settings_port_author">Port by @mr4yk4a</string>
+    <string name="settings_version">Version</string>
 
     <string name="profile">Profile</string>
     <string name="prof_default">Default</string>
@@ -28,20 +63,42 @@
     <string name="adv_dns_port">DNS Port (TCP)</string>
     <string name="adv_auto_connect">Connect on Boot</string>
     <string name="adv_per_app">Per-app Proxy</string>
+    <string name="webrtc_protection">WebRTC leak protection</string>
+    <string name="webrtc_protection_summary">Uses the VPN for all apps and routes. Blocks UDP except DNS. This may affect calls and games. Changes apply on the next connection.</string>
     <string name="adv_app_bypass">Bypass Mode</string>
     <string name="adv_app_bypass_sum">Enable this option to bypass selected apps instead of proxying them</string>
     <string name="adv_app_list">App List</string>
-    <string name="adv_app_list_sum">Enter one app\'s package name in one line. See Settings -> Apps for package names of apps.</string>
+    <string name="app_picker_proxy">Apps to proxy</string>
+    <string name="app_picker_bypass">Apps to bypass</string>
+    <string name="app_not_installed">%s\nNot installed on this device</string>
+    <string name="app_picker_loading">Loading installed apps…</string>
+    <string name="app_picker_search">Search apps</string>
+    <string name="app_picker_empty">No matching apps</string>
+    <string name="app_picker_error">Could not load installed apps</string>
+    <string name="app_selection_required">Select at least one installed app to proxy.</string>
+    <plurals name="apps_selected">
+        <item quantity="one">%d app selected</item>
+        <item quantity="other">%d apps selected</item>
+    </plurals>
+
+    <string name="backup_export">Save backup</string>
+    <string name="backup_import">Restore from backup</string>
+    <string name="backup_credentials">The file contains all profiles, including any saved proxy usernames and passwords in plain text.</string>
+    <string name="backup_replace">Replace all current profiles and settings with the contents of this backup?</string>
+    <string name="backup_exported">Backup saved</string>
+    <string name="backup_export_error">Could not save the backup</string>
+    <string name="backup_imported">Settings restored</string>
+    <string name="backup_imported_running">Settings restored. Reconnect to use the restored settings.</string>
+    <string name="backup_import_error">Could not read the backup. Select a valid SocksDroid backup file.</string>
+    <string name="backup_save_error">Could not save restored settings</string>
+    <string name="backup_picker_error">The Android file picker is unavailable</string>
 
     <string name="prof_add">Add Profile</string>
     <string name="prof_del">Delete Profile</string>
     <string name="prof_del_confirm">Delete profile %s?</string>
-    <string name="switch_main">Switch on / off the proxy</string>
 
     <string name="err_add_prof">Failed to add profile %s</string>
     <string name="err_del_prof">Error deleting profile %s</string>
-    <string name="notify_title">SOCKS5 proxy activated</string>
-    <string name="notify_msg">Connected to %s</string>
-    <string name="channel_name">Proxy active</string>
+    <string name="channel_name">VPN status</string>
 
 </resources>

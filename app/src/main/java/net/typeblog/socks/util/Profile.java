@@ -5,6 +5,14 @@ import android.content.SharedPreferences;
 import static net.typeblog.socks.util.Constants.*;
 
 public class Profile {
+    static final String[] TEXT_FIELDS = {
+            "server", "username", "password", "route", "dns", "applist", "udpgw"
+    };
+    static final String[] NUMBER_FIELDS = {"port", "dns_port"};
+    static final String[] FLAG_FIELDS = {
+            "userpw", "perapp", "appbypass", "ipv6", "udp", "auto", "webrtc", "kill_switch"
+    };
+
     private final SharedPreferences mPref;
     private final String mName;
     private final String mPrefix;
@@ -123,6 +131,22 @@ public class Profile {
         mPref.edit().putBoolean(key("udp"), has).apply();
     }
 
+    public boolean protectsWebRtc() {
+        return mPref.getBoolean(key("webrtc"), false);
+    }
+
+    public void setWebRtcProtection(boolean enabled) {
+        mPref.edit().putBoolean(key("webrtc"), enabled).apply();
+    }
+
+    public boolean hasKillSwitch() {
+        return mPref.getBoolean(key("kill_switch"), false);
+    }
+
+    public void setKillSwitch(boolean enabled) {
+        mPref.edit().putBoolean(key("kill_switch"), enabled).apply();
+    }
+
     public String getUDPGW() {
         return mPref.getString(key("udpgw"), "127.0.0.1:7300");
     }
@@ -140,26 +164,16 @@ public class Profile {
     }
 
     void delete() {
-        mPref.edit()
-                .remove(key("server"))
-                .remove(key("port"))
-                .remove(key("userpw"))
-                .remove(key("username"))
-                .remove(key("password"))
-                .remove(key("route"))
-                .remove(key("dns"))
-                .remove(key("dns_port"))
-                .remove(key("perapp"))
-                .remove(key("appbypass"))
-                .remove(key("applist"))
-                .remove(key("ipv6"))
-                .remove(key("udp"))
-                .remove(key("udpgw"))
-                .remove(key("auto"))
-                .apply();
+        SharedPreferences.Editor editor = mPref.edit();
+        for (String[] fields : new String[][]{TEXT_FIELDS, NUMBER_FIELDS, FLAG_FIELDS}) {
+            for (String field : fields) {
+                editor.remove(key(field));
+            }
+        }
+        editor.apply();
     }
 
-    private String key(String k) {
+    String key(String k) {
         return mPrefix + k;
     }
 

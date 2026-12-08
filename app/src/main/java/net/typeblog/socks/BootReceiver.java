@@ -7,8 +7,10 @@ import android.net.VpnService;
 import android.util.Log;
 
 import net.typeblog.socks.util.Profile;
+import net.typeblog.socks.util.AppLanguage;
 import net.typeblog.socks.util.ProfileManager;
 import net.typeblog.socks.util.Utility;
+import static net.typeblog.socks.util.Constants.VPN_IDLE;
 import static net.typeblog.socks.BuildConfig.DEBUG;
 
 public class BootReceiver extends BroadcastReceiver {
@@ -26,6 +28,8 @@ public class BootReceiver extends BroadcastReceiver {
                 }
 
                 Utility.startVpn(context, p);
+            } else if (VpnNotification.isPersistent(context)) {
+                VpnNotification.show(context, AppLanguage.get(context), VPN_IDLE, null);
             }
         }
     }

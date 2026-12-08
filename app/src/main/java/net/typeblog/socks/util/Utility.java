@@ -2,11 +2,16 @@ package net.typeblog.socks.util;
 
 import android.content.Context;
 import android.content.Intent;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.os.SystemClock;
 import android.util.Log;
 
+import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStream;
+import java.io.FileReader;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.io.FileOutputStream;
 import java.util.List;
@@ -18,7 +23,7 @@ import static net.typeblog.socks.util.Constants.*;
 public class Utility {
     private static final String TAG = Utility.class.getSimpleName();
 
-    public static int exec(String cmd) {
+    public static int exec(String... cmd) {
         try {
             Process p = Runtime.getRuntime().exec(cmd);
 
@@ -28,40 +33,26 @@ public class Utility {
         }
     }
 
-    public static void killPidFile(String f) {
-        File file = new File(f);
-
-        if (!file.exists()) {
-            return;
-        }
-
-        InputStream i;
+    public static void killPidFile(String path) {
+        File pidFile = new File(path);
         try {
-            i = new FileInputStream(file);
-        } catch (Exception e) {
-            return;
-        }
-
-        byte[] buf = new byte[512];
-        int len;
-        StringBuilder str = new StringBuilder();
-
-        try {
-            while ((len = i.read(buf, 0, 512)) > 0) {
-                str.append(new String(buf, 0, len));
+            int pid = readPid(pidFile);
+            if (pid <= 0 || pid == android.os.Process.myPid()) {
+                return;
             }
-            i.close();
-        } catch (Exception e) {
-            return;
-        }
-
-        try {
-            int pid = Integer.parseInt(str.toString().trim().replace("\n", ""));
-            Runtime.getRuntime().exec("kill " + pid).waitFor();
-            if(!file.delete())
-                Log.w(TAG, "failed to delete pidfile");
-        } catch (Exception e) {
-            e.printStackTrace();
+            Os.kill(pid, OsConstants.SIGTERM);
+            long deadline = SystemClock.elapsedRealtime() + 350;
+            while (isPidRunning(pid) && SystemClock.elapsedRealtime() < deadline) {
+                SystemClock.sleep(25);
+            }
+            if (isPidRunning(pid)) {
+                Os.kill(pid, OsConstants.SIGKILL);
+            }
+        } catch (IOException | NumberFormatException | ErrnoException ignored) {
+        } finally {
+            if (pidFile.exists() && !pidFile.delete()) {
+                Log.w(TAG, "Could not remove a forwarding PID file");
+            }
         }
     }
 
@@ -77,49 +68,65 @@ public class Utility {
         return ret.substring(0, ret.length() - separator.length());
     }
 
-    public static void makePdnsdConf(Context context, String dns, int port) {
+    public static void writePdnsdConfig(Context context, File config, String listeningAddress,
+                                        int listeningPort, String dns, int port) throws IOException {
         String conf = context.getString(R.string.pdnsd_conf)
                 .replace("{DIR}", context.getFilesDir().toString())
+                .replace("{LISTEN}", listeningAddress)
+                .replace("{LISTEN_PORT}", Integer.toString(listeningPort))
                 .replace("{IP}", dns)
                 .replace("{PORT}", Integer.toString(port));
-
-        File f = new File(context.getFilesDir() + "/pdnsd.conf");
-
-        if (f.exists()) {
-            if(!f.delete())
-                Log.w(TAG, "failed to delete pdnsd.conf");
+        try (OutputStream out = new FileOutputStream(config)) {
+            out.write(conf.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
+        new File(context.getFilesDir(), "pdnsd.cache").createNewFile();
+    }
 
+    public static boolean isPidRunning(File pidFile) {
         try {
-            OutputStream out = new FileOutputStream(f);
-            out.write(conf.getBytes());
-            out.flush();
-            out.close();
-        } catch (Exception e) {
-            e.printStackTrace();
+            return isPidRunning(readPid(pidFile));
+        } catch (IOException | NumberFormatException ignored) {
+            return false;
         }
+    }
 
-        File cache = new File(context.getFilesDir() + "/pdnsd.cache");
+    private static boolean isPidRunning(int pid) {
+        if (pid <= 0) {
+            return false;
+        }
+        try {
+            Os.kill(pid, 0);
+            return true;
+        } catch (ErrnoException e) {
+            return false;
+        }
+    }
 
-        if (!cache.exists()) {
-            try {
-                if(!cache.createNewFile())
-                    Log.w(TAG, "failed to create pdnsd.cache");
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
+    private static int readPid(File pidFile) throws IOException {
+        try (BufferedReader reader = new BufferedReader(new FileReader(pidFile))) {
+            String firstLine = reader.readLine();
+            return firstLine == null ? 0 : Integer.parseInt(firstLine.trim());
         }
     }
 
     public static void startVpn(Context context, Profile profile) {
+        context.startService(vpnIntent(context, profile));
+    }
+
+    public static Intent vpnIntent(Context context, Profile profile) {
         Intent i = new Intent(context, SocksVpnService.class)
                 .putExtra(INTENT_NAME, profile.getName())
+                .putExtra(INTENT_LANGUAGE, AppLanguage.get(context))
+                .putExtra(INTENT_PERSISTENT_NOTIFICATION, context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+                        .getBoolean(PREF_PERSISTENT_NOTIFICATION, false))
                 .putExtra(INTENT_SERVER, profile.getServer())
                 .putExtra(INTENT_PORT, profile.getPort())
                 .putExtra(INTENT_ROUTE, profile.getRoute())
                 .putExtra(INTENT_DNS, profile.getDns())
                 .putExtra(INTENT_DNS_PORT, profile.getDnsPort())
                 .putExtra(INTENT_PER_APP, profile.isPerApp())
+                .putExtra(INTENT_WEBRTC_PROTECTION, profile.protectsWebRtc())
+                .putExtra(INTENT_KILL_SWITCH, profile.hasKillSwitch())
                 .putExtra(INTENT_IPV6_PROXY, profile.hasIPv6());
 
         if (profile.isUserPw()) {
@@ -136,6 +143,6 @@ public class Utility {
             i.putExtra(INTENT_UDP_GW, profile.getUDPGW());
         }
 
-        context.startService(i);
+        return i;
     }
 }

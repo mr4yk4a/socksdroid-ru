@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SocksDroid RU</string>
+    <string name="dashboard_settings">Настройки</string>
+    <string name="dashboard_exit">Страна выхода прокси</string>
+    <string name="status_idle">Отключено</string>
+    <string name="status_connecting">Подключение…</string>
+    <string name="status_connected">Подключено</string>
+    <string name="status_disconnecting">Отключение…</string>
+    <string name="status_failed">Не удалось подключиться</string>
+    <string name="status_blocked">Доступ в сеть заблокирован</string>
+    <string name="hint_blocked">Ждём восстановления прокси</string>
+    <string name="kill_switch">Kill Switch</string>
+    <string name="kill_switch_summary">Направляет трафик всех приложений через VPN и блокирует интернет при отказе прокси. Применяется при следующем подключении.</string>
+    <string name="android_vpn_settings">Настройки VPN в Android</string>
+    <string name="android_vpn_settings_summary">Включите постоянный VPN и блокировку подключений без VPN для защиты при остановке службы или перезагрузке.</string>
+    <string name="release_guard_title">Отключить VPN?</string>
+    <string name="release_guard_confirm">Kill Switch завершит работу. Приложения смогут подключаться напрямую, если Android не блокирует подключения без VPN.</string>
+    <string name="release_guard_button">Отключить</string>
+    <string name="persistent_notification">Постоянное уведомление</string>
+    <string name="persistent_notification_summary">Показывает статус подключения и страну прокси, в том числе после отключения. Нужны разрешённые уведомления Android.</string>
+    <string name="notification_title">SocksDroid · %s</string>
+    <string name="notification_country_unavailable">Страна прокси недоступна</string>
+    <string name="action_connect">Нажмите, чтобы подключиться</string>
+    <string name="action_disconnect">Нажмите, чтобы отключиться</string>
+    <string name="action_retry">Нажмите, чтобы повторить</string>
+    <string name="hint_connecting">Запускаем туннель SOCKS5</string>
+    <string name="hint_disconnecting">Закрываем туннель SOCKS5</string>
+    <string name="country_idle">Доступна после подключения</string>
+    <string name="country_detecting">Определяем выходной IP…</string>
+    <string name="country_unknown">Не удалось определить страну</string>
+    <string name="settings_interface">Интерфейс</string>
+    <string name="settings_language">Язык</string>
+    <string name="settings_about">О приложении</string>
+    <string name="settings_port_author">Порт сделан @mr4yk4a</string>
+    <string name="settings_version">Версия</string>
+    <string name="profile">Профиль</string>
+    <string name="prof_default">По умолчанию</string>
+
+    <string name="connection">Подключение</string>
+    <string name="server_ip">IP-адрес сервера</string>
+    <string name="server_port">Порт сервера</string>
+    <string name="ipv6_proxy">IPv6</string>
+    <string name="ipv6_proxy_sum">Перенаправлять трафик IPv6. Если прокси-сервер поддерживает IPv6, эта настройка позволяет обращаться к ресурсам IPv6 из сети IPv4.</string>
+    <string name="udp_proxy">Перенаправление UDP</string>
+    <string name="udp_proxy_sum">Отправлять UDP-пакеты через SOCKS5 на шлюз badvpn-udpgw. Шлюз должен работать на удалённом сервере, обычно по адресу 127.0.0.1.</string>
+    <string name="udp_gw">Удалённый UDP-шлюз</string>
+
+    <string name="authentication">Аутентификация</string>
+    <string name="auth_userpw">Вход по логину и паролю</string>
+    <string name="auth_username">Логин</string>
+    <string name="auth_password">Пароль</string>
+
+    <string name="advanced">Дополнительные настройки</string>
+    <string name="adv_route">Маршрутизация</string>
+    <string name="adv_route_all">Все IP-адреса (по умолчанию)</string>
+    <string name="adv_route_non_chn">IP-адреса за пределами Китая</string>
+    <string name="adv_dns">DNS-сервер</string>
+    <string name="adv_dns_port">Порт DNS (TCP)</string>
+    <string name="adv_auto_connect">Подключаться при запуске устройства</string>
+    <string name="adv_per_app">Прокси для отдельных приложений</string>
+    <string name="webrtc_protection">Защита от утечек WebRTC</string>
+    <string name="webrtc_protection_summary">Направляет трафик всех приложений через VPN и блокирует UDP, кроме DNS. Это может повлиять на звонки и игры. Настройка применяется при следующем подключении.</string>
+    <string name="adv_app_bypass">Режим обхода</string>
+    <string name="adv_app_bypass_sum">При включённом обходе отмеченные приложения подключаются напрямую. При выключенном обходе только отмеченные приложения подключаются через прокси.</string>
+    <string name="adv_app_list">Выбрать приложения</string>
+    <string name="app_picker_proxy">Приложения через прокси</string>
+    <string name="app_picker_bypass">Приложения в обход прокси</string>
+    <string name="app_not_installed">%s\nНе установлено на этом устройстве</string>
+    <string name="app_picker_loading">Загружаем список приложений…</string>
+    <string name="app_picker_search">Найти приложение</string>
+    <string name="app_picker_empty">Приложения не найдены</string>
+    <string name="app_picker_error">Не удалось загрузить список приложений</string>
+    <string name="app_selection_required">Выберите хотя бы одно установленное приложение для подключения через прокси.</string>
+    <plurals name="apps_selected">
+        <item quantity="one">Выбрано %d приложение</item>
+        <item quantity="few">Выбрано %d приложения</item>
+        <item quantity="many">Выбрано %d приложений</item>
+        <item quantity="other">Выбрано %d приложения</item>
+    </plurals>
+
+    <string name="backup_export">Сохранить резервную копию</string>
+    <string name="backup_import">Восстановить из резервной копии</string>
+    <string name="backup_credentials">В файл попадут все профили. Сохранённые логины и пароли прокси будут записаны в открытом виде.</string>
+    <string name="backup_replace">Заменить все текущие профили и настройки данными из резервной копии?</string>
+    <string name="backup_exported">Резервная копия сохранена</string>
+    <string name="backup_export_error">Не удалось сохранить резервную копию</string>
+    <string name="backup_imported">Настройки восстановлены</string>
+    <string name="backup_imported_running">Настройки восстановлены. Переподключите прокси, чтобы их применить.</string>
+    <string name="backup_import_error">Не удалось прочитать резервную копию. Выберите файл резервной копии SocksDroid.</string>
+    <string name="backup_save_error">Не удалось сохранить восстановленные настройки</string>
+    <string name="backup_picker_error">На устройстве недоступен системный выбор файлов</string>
+
+    <string name="prof_add">Добавить профиль</string>
+    <string name="prof_del">Удалить профиль</string>
+    <string name="prof_del_confirm">Удалить профиль «%s»?</string>
+    <string name="err_add_prof">Не удалось добавить профиль «%s»</string>
+    <string name="err_del_prof">Не удалось удалить профиль «%s»</string>
+    <string name="channel_name">Статус VPN</string>
+</resources>

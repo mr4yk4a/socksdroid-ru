@@ -2,6 +2,10 @@ package net.typeblog.socks;
 
 interface IVpnService
 {
-	boolean isRunning();
+	int getConnectionState();
+	String getCountryCode();
+	String getActiveProfile();
+	boolean isGuarded();
+	void setNotificationOptions(boolean persistent, String language);
 	void stop();
 }

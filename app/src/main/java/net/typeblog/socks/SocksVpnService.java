@@ -1,155 +1,303 @@
 package net.typeblog.socks;
 
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.VpnService;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
+import android.widget.Toast;
 
 import net.typeblog.socks.util.Routes;
+import net.typeblog.socks.util.AppLanguage;
+import net.typeblog.socks.util.ExitCountry;
 import net.typeblog.socks.util.Utility;
+import net.typeblog.socks.util.ProfileManager;
+import net.typeblog.socks.util.Socks5;
+import net.typeblog.socks.util.SocksDnsRelay;
 
-import java.util.Locale;
-import java.util.Objects;
+import java.io.File;
+import java.io.IOException;
+import java.net.DatagramSocket;
+import java.net.Socket;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 import static net.typeblog.socks.util.Constants.*;
-import static net.typeblog.socks.BuildConfig.DEBUG;
 
 public class SocksVpnService extends VpnService {
     class VpnBinder extends IVpnService.Stub {
         @Override
-        public boolean isRunning() {
-            return mRunning;
+        public int getConnectionState() {
+            return mState;
+        }
+
+        @Override
+        public String getCountryCode() {
+            return mCountryCode;
+        }
+
+        @Override
+        public String getActiveProfile() {
+            return mActiveProfile;
+        }
+
+        @Override
+        public boolean isGuarded() {
+            return mGuarded;
+        }
+
+        @Override
+        public void setNotificationOptions(boolean persistent, String language) {
+            mHandler.post(() -> {
+                mPersistentNotification = persistent;
+                mLanguage = language;
+                if (mForeground || mPersistentNotification) {
+                    updateNotification();
+                } else {
+                    VpnNotification.cancel(SocksVpnService.this);
+                }
+            });
         }
 
         @Override
         public void stop() {
-            stopMe();
+            mHandler.post(() -> stopSession(VPN_IDLE));
         }
     }
 
     private static final String TAG = SocksVpnService.class.getSimpleName();
 
+    private static final long PROBE_INTERVAL_MS = 6000;
+    private static final int PROBE_TIMEOUT_MS = 3000;
+    private static final String TUN_ADDRESS = "10.233.249.1";
+    private static final String TUN_PEER = "10.233.249.2";
+    private static final int TUN_PREFIX = 30;
+    private static final String TUN_NETMASK = "255.255.255.252";
+
     private ParcelFileDescriptor mInterface;
-    private boolean mRunning = false;
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService mNetworkProbe = Executors.newCachedThreadPool(
+            task -> new Thread(task, "socks-health-check"));
+    private volatile int mState = VPN_IDLE;
+    private volatile String mCountryCode, mActiveProfile;
+    private volatile boolean mGuarded;
+    private boolean mPersistentNotification, mForeground;
+    private String mLanguage, mSocketPath;
+    private int mCountryGeneration;
+    private ConnectionConfig mConnectionConfig;
+    private SocksDnsRelay mDnsRelay;
     private final IBinder mBinder = new VpnBinder();
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        mPersistentNotification = VpnNotification.isPersistent(this);
+        mLanguage = AppLanguage.get(this);
+    }
+
+    @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-
-        if (DEBUG) {
-            Log.d(TAG, "starting");
+        if (mConnectionConfig != null) {
+            return START_REDELIVER_INTENT;
+        }
+        if (intent == null || !intent.hasExtra(INTENT_NAME)) {
+            if ((intent == null || !SERVICE_INTERFACE.equals(intent.getAction()))
+                    && (Build.VERSION.SDK_INT < 29 || !isAlwaysOn())) {
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            if (prepare(this) != null) {
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            intent = Utility.vpnIntent(this, new ProfileManager(this).getDefault());
         }
 
-        if (intent == null) {
-            return START_STICKY;
+        mConnectionConfig = new ConnectionConfig(intent);
+        mLanguage = intent.getStringExtra(INTENT_LANGUAGE);
+        mPersistentNotification = intent.getBooleanExtra(INTENT_PERSISTENT_NOTIFICATION, false);
+        mGuarded = intent.getBooleanExtra(INTENT_KILL_SWITCH, false);
+        mActiveProfile = intent.getStringExtra(INTENT_NAME);
+        mCountryCode = null;
+        mState = VPN_CONNECTING;
+        startForeground(VpnNotification.ID, VpnNotification.build(this, mLanguage, mState, null));
+        mForeground = true;
+
+        Context localized = AppLanguage.localize(this, mLanguage);
+        String name = DEFAULT_PROFILE.equals(mActiveProfile)
+                ? localized.getString(R.string.prof_default) : mActiveProfile;
+        boolean fullTunnel = mGuarded || intent.getBooleanExtra(INTENT_WEBRTC_PROTECTION, false);
+        String route = fullTunnel ? ROUTE_ALL : intent.getStringExtra(INTENT_ROUTE);
+        boolean perApp = !fullTunnel && intent.getBooleanExtra(INTENT_PER_APP, false);
+        try {
+            configure(localized, name, route, perApp, intent.getBooleanExtra(INTENT_APP_BYPASS, false),
+                    intent.getStringArrayExtra(INTENT_APP_LIST), mConnectionConfig.ipv6);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not establish the VPN interface", e);
         }
-
-        if (mRunning) {
-            return START_STICKY;
+        if (mInterface == null) {
+            stopSession(VPN_FAILED);
+            return START_NOT_STICKY;
         }
-
-        final String name = intent.getStringExtra(INTENT_NAME);
-        final String server = intent.getStringExtra(INTENT_SERVER);
-        final int port = intent.getIntExtra(INTENT_PORT, 1080);
-        final String username = intent.getStringExtra(INTENT_USERNAME);
-        final String passwd = intent.getStringExtra(INTENT_PASSWORD);
-        final String route = intent.getStringExtra(INTENT_ROUTE);
-        final String dns = intent.getStringExtra(INTENT_DNS);
-        final int dnsPort = intent.getIntExtra(INTENT_DNS_PORT, 53);
-        final boolean perApp = intent.getBooleanExtra(INTENT_PER_APP, false);
-        final boolean appBypass = intent.getBooleanExtra(INTENT_APP_BYPASS, false);
-        final String[] appList = intent.getStringArrayExtra(INTENT_APP_LIST);
-        final boolean ipv6 = intent.getBooleanExtra(INTENT_IPV6_PROXY, false);
-        final String udpgw = intent.getStringExtra(INTENT_UDP_GW);
-
-        // Notifications on Oreo and above need a channel
-        Notification.Builder builder;
-        if (Build.VERSION.SDK_INT >= 26) {
-            String NOTIFICATION_CHANNEL_ID = "net.typeblog.socks";
-            NotificationChannel channel = new NotificationChannel(NOTIFICATION_CHANNEL_ID,
-                    getString(R.string.channel_name), NotificationManager.IMPORTANCE_NONE);
-            NotificationManager notificationManager = getSystemService(NotificationManager.class);
-            Objects.requireNonNull(notificationManager).createNotificationChannel(channel);
-            builder = new Notification.Builder(this, NOTIFICATION_CHANNEL_ID);
+        // The service retains its TUN descriptor even when neither forwarding process is running.
+        stopForwarding();
+        if (mGuarded) {
+            probe(mConnectionConfig);
+        } else if (startForwarding(mConnectionConfig, false)) {
+            reportConnected(mConnectionConfig);
         } else {
-            builder = new Notification.Builder(this);
+            stopSession(VPN_FAILED);
+            return START_NOT_STICKY;
         }
+        return START_REDELIVER_INTENT;
+    }
 
-        // Create the notification
-        int NOTIFICATION_ID = 1;
-        int intentFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-            intentFlags |= PendingIntent.FLAG_IMMUTABLE;
+    private void probe(ConnectionConfig config) {
+        mNetworkProbe.execute(() -> {
+            boolean available = false;
+            try (Socket ignored = Socks5.connect(config.server, config.port, config.user, config.password,
+                    config.dns, config.dnsPort, PROBE_TIMEOUT_MS)) {
+                available = true;
+            } catch (IOException | IllegalArgumentException | SecurityException ignored) {
+            }
+            boolean result = available;
+            mHandler.post(() -> onProbeResult(config, result));
+        });
+    }
+
+    private void onProbeResult(ConnectionConfig config, boolean available) {
+        if (mConnectionConfig != config || mInterface == null) {
+            return;
         }
-        PendingIntent contentIntent;
-        contentIntent = PendingIntent.getActivity(this, 0,
-                new Intent(this, MainActivity.class), intentFlags);
-        startForeground(NOTIFICATION_ID, builder
-                .setContentTitle(getString(R.string.notify_title))
-                .setContentText(String.format(getString(R.string.notify_msg), name))
-                .setPriority(Notification.PRIORITY_MIN)
-                .setSmallIcon(R.drawable.ic_vpn)
-                .setContentIntent(contentIntent)
-                .build());
+        boolean running = mState == VPN_CONNECTED
+                && Utility.isPidRunning(new File(getFilesDir(), "tun2socks.pid"))
+                && Utility.isPidRunning(new File(getFilesDir(), "pdnsd.pid"));
+        if (available && (running || startForwarding(config, true))) {
+            if (!running) {
+                reportConnected(config);
+            }
+        } else if (mState != VPN_BLOCKED) {
+            mCountryGeneration++;
+            mCountryCode = null;
+            mState = VPN_BLOCKED;
+            stopForwarding();
+            updateNotification();
+        }
+        mHandler.postDelayed(() -> {
+            if (mConnectionConfig == config) {
+                probe(config);
+            }
+        }, PROBE_INTERVAL_MS);
+    }
 
-        // Create an fd.
-        configure(name, route, perApp, appBypass, appList, ipv6);
+    private void reportConnected(ConnectionConfig config) {
+        mState = VPN_CONNECTED;
+        mCountryCode = null;
+        updateNotification();
+        int generation = ++mCountryGeneration;
+        mNetworkProbe.execute(() -> {
+            String country = ExitCountry.lookup(config.server, config.port, config.user, config.password);
+            mHandler.post(() -> {
+                if (generation == mCountryGeneration && mState == VPN_CONNECTED) {
+                    mCountryCode = country;
+                    updateNotification();
+                }
+            });
+        });
+    }
 
-        if (DEBUG)
-            Log.d(TAG, "fd: " + mInterface.getFd());
-
-        if (mInterface != null)
-            start(mInterface.getFd(), server, port, username, passwd, dns, dnsPort, ipv6, udpgw);
-
-        return START_STICKY;
+    private void updateNotification() {
+        if (mForeground || mPersistentNotification) {
+            VpnNotification.show(this, mLanguage, mState, mCountryCode);
+        }
     }
 
     @Override
     public void onRevoke() {
-        super.onRevoke();
-        stopMe();
+        mHandler.post(() -> stopSession(VPN_IDLE));
     }
 
     @Override
     public IBinder onBind(Intent intent) {
-        return mBinder;
+        return SERVICE_INTERFACE.equals(intent.getAction()) ? super.onBind(intent) : mBinder;
     }
 
     @Override
     public void onDestroy() {
+        mHandler.removeCallbacksAndMessages(null);
+        mNetworkProbe.shutdownNow();
+        if (mConnectionConfig != null || mForeground) {
+            releaseSession(VPN_IDLE);
+        }
         super.onDestroy();
-
-        stopMe();
     }
 
-    private void stopMe() {
-        stopForeground(true);
-
-        Utility.killPidFile(getFilesDir() + "/tun2socks.pid");
-        Utility.killPidFile(getFilesDir() + "/pdnsd.pid");
-
-        try {
-            System.jniclose(mInterface.getFd());
-            mInterface.close();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
+    private void stopSession(int finalState) {
+        releaseSession(finalState);
         stopSelf();
     }
 
-    private void configure(String name, String route, boolean perApp, boolean bypass, String[] apps, boolean ipv6) {
+    private void releaseSession(int finalState) {
+        mState = VPN_DISCONNECTING;
+        mConnectionConfig = null;
+        mCountryGeneration++;
+        mCountryCode = null;
+        mActiveProfile = null;
+
+        stopForwarding();
+        if (mInterface != null) {
+            try {
+                mInterface.close();
+            } catch (IOException e) {
+                Log.w(TAG, "Could not close the VPN interface", e);
+            } finally {
+                mInterface = null;
+            }
+        }
+
+        mGuarded = false;
+        mState = finalState;
+        if (mForeground) {
+            stopForeground(!mPersistentNotification);
+            mForeground = false;
+        }
+        if (mPersistentNotification) {
+            updateNotification();
+        } else {
+            VpnNotification.cancel(this);
+        }
+    }
+
+    private void stopForwarding() {
+        if (mDnsRelay != null) {
+            mDnsRelay.close();
+            mDnsRelay = null;
+        }
+        Utility.killPidFile(getFilesDir() + "/tun2socks.pid");
+        Utility.killPidFile(getFilesDir() + "/pdnsd.pid");
+        if (mSocketPath != null) {
+            new File(mSocketPath).delete();
+            mSocketPath = null;
+        }
+    }
+
+    private void configure(Context localized, String name, String route, boolean perApp, boolean bypass,
+                           String[] apps, boolean ipv6) {
         Builder b = new Builder();
         b.setMtu(1500)
                 .setSession(name)
-                .addAddress("26.26.26.1", 24)
+                .addAddress(TUN_ADDRESS, TUN_PREFIX)
                 .addDnsServer("8.8.8.8");
 
         if (ipv6) {
@@ -165,111 +313,118 @@ public class SocksVpnService extends VpnService {
         // Actual DNS requests will be redirected through pdnsd.
         b.addRoute("8.8.8.8", 32);
 
-        // Do app routing
-        if (!perApp) {
-            // Just bypass myself
+        boolean onlySelected = perApp && !bypass;
+        if (!onlySelected) {
             try {
-                b.addDisallowedApplication("net.typeblog.socks");
-            } catch (Exception e) {
-                e.printStackTrace();
+                b.addDisallowedApplication(getPackageName());
+            } catch (PackageManager.NameNotFoundException e) {
+                Log.w(TAG, "Could not exclude SocksDroid from the VPN", e);
             }
-        } else {
-            if (bypass) {
-                // First, bypass myself
+        }
+        boolean hasAllowedApp = false;
+        if (perApp && apps != null) {
+            for (String item : apps) {
+                String packageName = item.trim();
+                if (TextUtils.isEmpty(packageName) || getPackageName().equals(packageName)) {
+                    continue;
+                }
                 try {
-                    b.addDisallowedApplication("net.typeblog.socks");
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-
-                for (String p : apps) {
-                    if (TextUtils.isEmpty(p))
-                        continue;
-
-                    try {
-                        b.addDisallowedApplication(p.trim());
-                    } catch (Exception e) {
-                        e.printStackTrace();
+                    if (onlySelected) {
+                        b.addAllowedApplication(packageName);
+                        hasAllowedApp = true;
+                    } else {
+                        b.addDisallowedApplication(packageName);
                     }
-                }
-            } else {
-                for (String p : apps) {
-                    if (TextUtils.isEmpty(p) || p.trim().equals("net.typeblog.socks")) {
-                        continue;
-                    }
-
-                    try {
-                        b.addAllowedApplication(p.trim());
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
+                } catch (PackageManager.NameNotFoundException ignored) {
+                    // A saved app may not be installed on this device.
                 }
             }
+        }
+        if (onlySelected && !hasAllowedApp) {
+            Toast.makeText(this, localized.getString(R.string.app_selection_required), Toast.LENGTH_LONG).show();
+            return;
         }
 
         mInterface = b.establish();
     }
 
-    private void start(int fd, String server, int port, String user, String passwd, String dns, int dnsPort, boolean ipv6, String udpgw) {
-        // Start DNS daemon first
-        Utility.makePdnsdConf(this, dns, dnsPort);
-
-        Utility.exec(String.format(Locale.US, "%s/libpdnsd.so -c %s/pdnsd.conf",
-                getApplicationInfo().nativeLibraryDir, getFilesDir()));
-
-        String command = String.format(Locale.US,
-                "%s/libtun2socks.so --netif-ipaddr 26.26.26.2"
-                        + " --netif-netmask 255.255.255.0"
-                        + " --socks-server-addr %s:%d"
-                        + " --tunfd %d"
-                        + " --tunmtu 1500"
-                        + " --loglevel 3"
-                        + " --pid %s/tun2socks.pid"
-                        + " --sock %s/sock_path"
-                , getApplicationInfo().nativeLibraryDir, server, port, fd, getFilesDir(), getApplicationInfo().dataDir);
-
-        if (user != null) {
-            command += " --username " + user;
-            command += " --password " + passwd;
-        }
-
-        if (ipv6) {
-            command += " --netif-ip6addr fdfe:dcba:9876::2";
-        }
-
-        command += " --dnsgw 26.26.26.1:8091";
-
-        if (udpgw != null) {
-            command += " --udpgw-remote-server-addr " + udpgw;
-        }
-
-        if (DEBUG) {
-            Log.d(TAG, command);
-        }
-
-        if (Utility.exec(command) != 0) {
-            stopMe();
-            return;
-        }
-
-        // Try to send the Fd through socket.
-        int i = 0;
-        while (i < 5) {
-            if (System.sendfd(fd, getApplicationInfo().dataDir + "/sock_path") != -1) {
-                mRunning = true;
-                return;
+    private boolean startForwarding(ConnectionConfig config, boolean guarded) {
+        stopForwarding();
+        try {
+            int dnsPort = config.dnsPort;
+            String dns = config.dns;
+            if (guarded) {
+                mDnsRelay = new SocksDnsRelay(config.server, config.port, config.user, config.password,
+                        config.dns, config.dnsPort);
+                dns = "127.0.0.1";
+                dnsPort = mDnsRelay.getPort();
+            }
+            File dnsConfig = new File(getFilesDir(), guarded ? "pdnsd-guarded.conf" : "pdnsd.conf");
+            int listenerPort;
+            try (DatagramSocket portReservation = new DatagramSocket(0)) {
+                listenerPort = portReservation.getLocalPort();
+            }
+            Utility.writePdnsdConfig(this, dnsConfig, guarded ? TUN_ADDRESS : "0.0.0.0",
+                    listenerPort, dns, dnsPort);
+            if (Utility.exec(getApplicationInfo().nativeLibraryDir + "/libpdnsd.so", "-c",
+                    dnsConfig.toString()) != 0 && guarded) {
+                stopForwarding();
+                return false;
             }
 
-            i++;
-
-            try {
-                Thread.sleep(1000L * i);
-            } catch (Exception e) {
-                e.printStackTrace();
+            mSocketPath = getApplicationInfo().dataDir + "/tun-" + Long.toHexString(SystemClock.elapsedRealtime());
+            int fd = mInterface.getFd();
+            List<String> command = new ArrayList<>(Arrays.asList(
+                    getApplicationInfo().nativeLibraryDir + "/libtun2socks.so",
+                    "--netif-ipaddr", TUN_PEER,
+                    "--netif-netmask", TUN_NETMASK,
+                    "--socks-server-addr", config.server + ":" + config.port,
+                    "--tunfd", Integer.toString(fd),
+                    "--tunmtu", "1500",
+                    "--loglevel", "3",
+                    "--pid", getFilesDir() + "/tun2socks.pid",
+                    "--sock", mSocketPath,
+                    "--dnsgw", TUN_ADDRESS + ":" + listenerPort));
+            if (config.user != null) {
+                command.addAll(Arrays.asList("--username", config.user, "--password", config.password));
             }
+            if (config.ipv6) {
+                command.addAll(Arrays.asList("--netif-ip6addr", "fdfe:dcba:9876::2"));
+            }
+            if (config.udpGateway != null) {
+                command.addAll(Arrays.asList("--udpgw-remote-server-addr", config.udpGateway));
+            }
+            if (Utility.exec(command.toArray(new String[0])) == 0) {
+                long deadline = SystemClock.elapsedRealtime() + 5000;
+                do {
+                    if (System.sendfd(fd, mSocketPath) != -1) {
+                        return true;
+                    }
+                    SystemClock.sleep(120);
+                } while (SystemClock.elapsedRealtime() < deadline);
+            }
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "Could not start the forwarding processes", e);
         }
+        stopForwarding();
+        return false;
+    }
 
-        // Should not get here. Must be a failure.
-        stopMe();
+    private static final class ConnectionConfig {
+        final String server, user, password, dns, udpGateway;
+        final int port, dnsPort;
+        final boolean ipv6;
+
+        ConnectionConfig(Intent intent) {
+            server = intent.getStringExtra(INTENT_SERVER);
+            port = intent.getIntExtra(INTENT_PORT, 1080);
+            user = intent.getStringExtra(INTENT_USERNAME);
+            password = intent.getStringExtra(INTENT_PASSWORD);
+            dns = intent.getStringExtra(INTENT_DNS);
+            dnsPort = intent.getIntExtra(INTENT_DNS_PORT, 53);
+            ipv6 = intent.getBooleanExtra(INTENT_IPV6_PROXY, false);
+            udpGateway = intent.getBooleanExtra(INTENT_WEBRTC_PROTECTION, false)
+                    ? null : intent.getStringExtra(INTENT_UDP_GW);
+        }
     }
 }
