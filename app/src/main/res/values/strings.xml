@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <string name="app_name">SocksDroid RU</string>
+    <string name="app_name" translatable="false">SocksDroid</string>
     <string name="dashboard_name" translatable="false">SocksDroid</string>
     <string name="dashboard_protocol" translatable="false">SOCKS5</string>
     <string name="dashboard_settings">Settings</string>
@@ -33,6 +33,11 @@
     <string name="country_detecting">Checking exit IP…</string>
     <string name="country_unknown">Could not determine country</string>
     <string name="settings_interface">Interface</string>
+    <string name="settings_controls">Control mode</string>
+    <string name="controls_auto">Auto</string>
+    <string name="controls_remote">Remote</string>
+    <string name="controls_touch">Touch</string>
+    <string name="tv_profile_actions">Profiles and backups</string>
     <string name="settings_language">Language</string>
     <string name="settings_about">About</string>
     <string name="settings_port_author">Port by @mr4yk4a</string>

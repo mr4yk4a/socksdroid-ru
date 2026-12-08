@@ -7,6 +7,12 @@
 
     <PreferenceCategory android:title="@string/settings_interface">
         <ListPreference
+            android:key="interface_controls"
+            android:title="@string/settings_controls"
+            android:entries="@array/controls_labels"
+            android:entryValues="@array/controls_values"
+            android:persistent="false"/>
+        <ListPreference
             android:key="ui_language"
             android:title="@string/settings_language"
             android:entries="@array/language_labels"
@@ -17,6 +23,13 @@
             android:title="@string/persistent_notification"
             android:summary="@string/persistent_notification_summary"
             android:persistent="false"/>
+    </PreferenceCategory>
+
+    <PreferenceCategory android:key="tv_profile_actions" android:title="@string/tv_profile_actions">
+        <Preference android:key="tv_profile_add" android:title="@string/prof_add"/>
+        <Preference android:key="tv_profile_delete" android:title="@string/prof_del"/>
+        <Preference android:key="tv_backup_export" android:title="@string/backup_export"/>
+        <Preference android:key="tv_backup_import" android:title="@string/backup_import"/>
     </PreferenceCategory>
 
     <PreferenceCategory

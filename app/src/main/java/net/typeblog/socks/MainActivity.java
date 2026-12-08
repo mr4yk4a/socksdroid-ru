@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.pm.ActivityInfo;
 import android.net.VpnService;
 import android.os.Bundle;
 import android.os.Handler;
@@ -29,6 +30,8 @@ public class MainActivity extends Activity {
     private IVpnService vpn;
     private boolean bound;
     private boolean requestingPermission;
+    private boolean remoteControls;
+    private int tileAction;
     private int state = VPN_IDLE;
     private int pendingState = VPN_IDLE;
     private long transitionUntil, transitionDeadline;
@@ -46,6 +49,7 @@ public class MainActivity extends Activity {
             vpn = IVpnService.Stub.asInterface(binder);
             syncNotificationOptions();
             refreshDashboard();
+            runTileAction();
         }
 
         @Override
@@ -71,12 +75,23 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        remoteControls = TvMode.useRemote(this);
+        if (remoteControls) {
+            setTheme(R.style.AppThemeTv);
+        }
         super.onCreate(savedInstanceState);
+        int orientation = remoteControls ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        if (getRequestedOrientation() != orientation) {
+            setRequestedOrientation(orientation);
+        }
         if (savedInstanceState == null) {
+            tileAction = readTileAction(getIntent());
             getFragmentManager().beginTransaction()
                     .replace(android.R.id.content, new DashboardFragment()).commit();
         } else {
             requestingPermission = savedInstanceState.getBoolean("requestingPermission");
+            tileAction = savedInstanceState.getInt("tileAction");
         }
         getFragmentManager().addOnBackStackChangedListener(this::updateToolbar);
         updateToolbar();
@@ -86,6 +101,33 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean("requestingPermission", requestingPermission);
+        state.putInt("tileAction", tileAction);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        tileAction = readTileAction(intent);
+        refreshDashboard();
+        runTileAction();
+    }
+
+    int readTileAction(Intent intent) {
+        return TileActionActivity.NONE;
+    }
+
+    private void runTileAction() {
+        if (vpn == null || tileAction == TileActionActivity.NONE) {
+            return;
+        }
+        int action = tileAction;
+        tileAction = TileActionActivity.NONE;
+        boolean active = state == VPN_CONNECTED || state == VPN_BLOCKED;
+        if (action == TileActionActivity.TOGGLE
+                || (action == TileActionActivity.CONNECT && !active)
+                || (action == TileActionActivity.DISCONNECT && active)) {
+            toggleVpn();
+        }
     }
 
     @Override
@@ -116,6 +158,10 @@ public class MainActivity extends Activity {
                     .replace(android.R.id.content, new ProfileFragment())
                     .addToBackStack(SETTINGS).commit();
         }
+    }
+
+    boolean usesRemoteControls() {
+        return remoteControls;
     }
 
     private void updateToolbar() {

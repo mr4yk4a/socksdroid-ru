@@ -8,4 +8,5 @@ interface IVpnService
 	boolean isGuarded();
 	void setNotificationOptions(boolean persistent, String language);
 	void stop();
+	void stopIfUnguarded();
 }

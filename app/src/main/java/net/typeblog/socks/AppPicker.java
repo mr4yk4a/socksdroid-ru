@@ -17,6 +17,8 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.BaseAdapter;
 import android.widget.CheckedTextView;
 import android.widget.EditText;
@@ -50,6 +52,7 @@ final class AppPicker {
     }
 
     static AlertDialog show(Context context, Profile profile, Runnable onSaved) {
+        boolean remote = TvMode.useRemote(context);
         Set<String> selected = selectedPackages(profile);
         Handler ui = new Handler(Looper.getMainLooper());
         ExecutorService loader = Executors.newFixedThreadPool(2, task -> new Thread(task, "app-picker"));
@@ -57,6 +60,26 @@ final class AppPicker {
         View content = inflater.inflate(R.layout.app_picker, null);
         EditText search = content.findViewById(R.id.app_search);
         ListView list = content.findViewById(R.id.app_picker_list);
+        if (remote) {
+            list.setSelector(R.drawable.tv_list_selector);
+            list.setFocusable(true);
+            list.setNextFocusUpId(R.id.app_search);
+            list.setNextFocusRightId(android.R.id.button1);
+            search.setNextFocusDownId(R.id.app_picker_list);
+            search.setNextFocusRightId(android.R.id.button1);
+            search.setOnEditorActionListener((field, action, event) -> {
+                if (action != EditorInfo.IME_ACTION_DONE) {
+                    return false;
+                }
+                InputMethodManager keyboard = (InputMethodManager)
+                        context.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (keyboard != null) {
+                    keyboard.hideSoftInputFromWindow(field.getWindowToken(), 0);
+                }
+                list.requestFocus();
+                return true;
+            });
+        }
         TextView empty = content.findViewById(R.id.app_picker_empty);
         View loading = content.findViewById(R.id.app_picker_loading);
         View panel = content.findViewById(R.id.app_picker_content);
@@ -95,6 +118,10 @@ final class AppPicker {
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
                 | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        if (remote) {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setNextFocusUpId(R.id.app_picker_list);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setNextFocusUpId(R.id.app_picker_list);
+        }
 
         loader.execute(() -> {
             List<AppEntry> entries;
@@ -119,6 +146,10 @@ final class AppPicker {
                 list.setVisibility(View.VISIBLE);
                 empty.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE);
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                if (remote && !result.isEmpty()) {
+                    list.requestFocus();
+                    list.setSelection(0);
+                }
             });
         });
         return dialog;

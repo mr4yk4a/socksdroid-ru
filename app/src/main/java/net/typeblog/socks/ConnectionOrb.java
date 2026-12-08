@@ -130,11 +130,13 @@ public final class ConnectionOrb extends View {
 
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(side * 0.012f);
-        paint.setColor(connected ? PURPLE : 0xFF624B82);
         if (isFocused()) {
+            paint.setColor(0xFFEBD7FF);
+            paint.setStrokeWidth(side * 0.019f);
             canvas.drawCircle(x, y, radius + side * 0.035f, paint);
         }
+        paint.setStrokeWidth(side * 0.012f);
+        paint.setColor(connected ? PURPLE : 0xFF624B82);
         canvas.drawCircle(x, y, radius, paint);
         if (connecting || disconnecting) {
             bounds.set(x - radius, y - radius, x + radius, y + radius);

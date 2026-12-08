@@ -18,4 +18,14 @@
         <item>ru</item>
         <item>en</item>
     </string-array>
+    <string-array name="controls_labels" translatable="false">
+        <item>@string/controls_auto</item>
+        <item>@string/controls_remote</item>
+        <item>@string/controls_touch</item>
+    </string-array>
+    <string-array name="controls_values" translatable="false">
+        <item>auto</item>
+        <item>remote</item>
+        <item>touch</item>
+    </string-array>
 </resources>

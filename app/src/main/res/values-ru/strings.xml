@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SocksDroid RU</string>
     <string name="dashboard_settings">Настройки</string>
     <string name="dashboard_exit">Страна выхода прокси</string>
     <string name="status_idle">Отключено</string>
@@ -30,6 +29,11 @@
     <string name="country_detecting">Определяем выходной IP…</string>
     <string name="country_unknown">Не удалось определить страну</string>
     <string name="settings_interface">Интерфейс</string>
+    <string name="settings_controls">Режим управления</string>
+    <string name="controls_auto">Авто</string>
+    <string name="controls_remote">Пульт</string>
+    <string name="controls_touch">Сенсор</string>
+    <string name="tv_profile_actions">Профили и резервные копии</string>
     <string name="settings_language">Язык</string>
     <string name="settings_about">О приложении</string>
     <string name="settings_port_author">Порт сделан @mr4yk4a</string>

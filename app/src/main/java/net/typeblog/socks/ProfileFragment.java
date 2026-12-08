@@ -18,7 +18,9 @@ import android.text.TextUtils;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MenuInflater;
+import android.view.View;
 import android.widget.EditText;
+import android.widget.ListView;
 import android.widget.Toast;
 
 import net.typeblog.socks.util.AppLanguage;
@@ -43,7 +45,7 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
     private ProfileManager mManager;
     private Profile mProfile;
 
-    private ListPreference mPrefProfile, mPrefRoutes, mPrefLanguage;
+    private ListPreference mPrefProfile, mPrefRoutes, mPrefLanguage, mPrefControls;
     private EditTextPreference mPrefServer, mPrefPort, mPrefUsername, mPrefPassword,
             mPrefDns, mPrefDnsPort, mPrefUDPGW;
     private Preference mPrefAppList;
@@ -55,10 +57,44 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         addPreferencesFromResource(R.xml.settings);
-        setHasOptionsMenu(true);
+        setHasOptionsMenu(!usesRemote());
         mManager = new ProfileManager(getActivity().getApplicationContext());
         initPreferences();
+        initTvActions();
         reload();
+    }
+
+    private boolean usesRemote() {
+        return ((MainActivity) getActivity()).usesRemoteControls();
+    }
+
+    @Override
+    public void onViewCreated(View view, Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        if (usesRemote()) {
+            ListView list = view.findViewById(android.R.id.list);
+            list.setSelector(R.drawable.tv_list_selector);
+            list.setFocusable(true);
+            list.requestFocus();
+        }
+    }
+
+    private void initTvActions() {
+        if (!usesRemote()) {
+            getPreferenceScreen().removePreference(findPreference("tv_profile_actions"));
+            return;
+        }
+        bindAction("tv_profile_add", this::addProfile);
+        bindAction("tv_profile_delete", this::removeProfile);
+        bindAction("tv_backup_export", this::confirmBackupExport);
+        bindAction("tv_backup_import", () -> openBackupPicker(false));
+    }
+
+    private void bindAction(String key, Runnable action) {
+        findPreference(key).setOnPreferenceClickListener(preference -> {
+            action.run();
+            return true;
+        });
     }
 
     @Override
@@ -77,12 +113,7 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
             removeProfile();
             return true;
         } else if (id == R.id.backup_export) {
-            new AlertDialog.Builder(getActivity())
-                    .setTitle(R.string.backup_export)
-                    .setMessage(R.string.backup_credentials)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(android.R.string.ok, (dialog, which) -> openBackupPicker(true))
-                    .show();
+            confirmBackupExport();
             return true;
         } else if (id == R.id.backup_import) {
             openBackupPicker(false);
@@ -90,6 +121,15 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
         } else {
             return super.onOptionsItemSelected(item);
         }
+    }
+
+    private void confirmBackupExport() {
+        new AlertDialog.Builder(getActivity())
+                .setTitle(R.string.backup_export)
+                .setMessage(R.string.backup_credentials)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> openBackupPicker(true))
+                .show();
     }
 
     @Override
@@ -111,6 +151,10 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
     public boolean onPreferenceChange(Preference p, Object newValue) {
         if (p == mPrefLanguage) {
             AppLanguage.set(getActivity(), newValue.toString());
+            getActivity().recreate();
+            return true;
+        } else if (p == mPrefControls) {
+            TvMode.set(getActivity(), newValue.toString());
             getActivity().recreate();
             return true;
         } else if (p == mPrefNotification) {
@@ -213,6 +257,15 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
         try {
             startActivityForResult(picker, export ? REQUEST_EXPORT : REQUEST_IMPORT);
         } catch (android.content.ActivityNotFoundException e) {
+            if (!export) {
+                picker.setAction(Intent.ACTION_GET_CONTENT);
+                try {
+                    startActivityForResult(picker, REQUEST_IMPORT);
+                    return;
+                } catch (android.content.ActivityNotFoundException ignored) {
+                    // Some TV firmwares do not include a file picker.
+                }
+            }
             showMessage(R.string.backup_picker_error);
         }
     }
@@ -287,6 +340,8 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
         findPreference("app_version").setSummary(BuildConfig.VERSION_NAME);
         mPrefLanguage = (ListPreference) findPreference(PREF_UI_LANGUAGE);
         mPrefLanguage.setOnPreferenceChangeListener(this);
+        mPrefControls = (ListPreference) findPreference(TvMode.PREF_KEY);
+        mPrefControls.setOnPreferenceChangeListener(this);
         mPrefNotification = (CheckBoxPreference) findPreference(PREF_PERSISTENT_NOTIFICATION);
         mPrefNotification.setOnPreferenceChangeListener(this);
         Preference vpnSettings = findPreference("android_vpn_settings");
@@ -341,6 +396,8 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
 
         mPrefLanguage.setValue(AppLanguage.get(getActivity()));
         mPrefLanguage.setSummary(mPrefLanguage.getEntry());
+        mPrefControls.setValue(TvMode.get(getActivity()));
+        mPrefControls.setSummary(mPrefControls.getEntry());
         mPrefNotification.setChecked(VpnNotification.isPersistent(getActivity()));
         String[] profiles = mManager.getProfiles();
         String[] displayNames = profiles.clone();

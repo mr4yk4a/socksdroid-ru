@@ -17,17 +17,19 @@ public final class DashboardFragment extends Fragment {
     private ConnectionOrb orb;
     private TextView status, hint, countryName, flag, profileName;
     private String selectedProfile;
+    private boolean remoteControls;
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        View view = inflater.inflate(R.layout.dashboard, container, false);
+        MainActivity activity = (MainActivity) getActivity();
+        remoteControls = activity.usesRemoteControls();
+        View view = inflater.inflate(remoteControls ? R.layout.dashboard_tv : R.layout.dashboard, container, false);
         orb = view.findViewById(R.id.connection_orb);
         status = view.findViewById(R.id.connection_status);
         hint = view.findViewById(R.id.connection_hint);
         countryName = view.findViewById(R.id.country_name);
         flag = view.findViewById(R.id.country_flag);
         profileName = view.findViewById(R.id.dashboard_profile_name);
-        MainActivity activity = (MainActivity) getActivity();
         orb.setOnClickListener(button -> activity.toggleVpn());
         view.findViewById(R.id.open_settings).setOnClickListener(button -> activity.openSettings());
         view.findViewById(R.id.open_profile).setOnClickListener(button -> activity.openSettings());
@@ -39,6 +41,9 @@ public final class DashboardFragment extends Fragment {
     public void onResume() {
         super.onResume();
         selectedProfile = new ProfileManager(getActivity()).getDefault().getName();
+        if (remoteControls && orb != null) {
+            orb.requestFocus();
+        }
     }
 
     @Override
@@ -75,7 +80,10 @@ public final class DashboardFragment extends Fragment {
                 hintText = R.string.action_connect;
         }
         orb.setConnectionState(state);
-        orb.setEnabled(ready && !changing);
+        orb.setEnabled(remoteControls || (ready && !changing));
+        if (remoteControls && getView() != null && getView().findFocus() == null) {
+            orb.requestFocus();
+        }
         String action = getString(hintText);
         if (!action.equals(hint.getText())) {
             hint.setText(action);

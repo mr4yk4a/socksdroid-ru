@@ -74,6 +74,15 @@ public class SocksVpnService extends VpnService {
         public void stop() {
             mHandler.post(() -> stopSession(VPN_IDLE));
         }
+
+        @Override
+        public void stopIfUnguarded() {
+            mHandler.post(() -> {
+                if (!mGuarded && mState == VPN_CONNECTED) {
+                    stopSession(VPN_IDLE);
+                }
+            });
+        }
     }
 
     private static final String TAG = SocksVpnService.class.getSimpleName();

@@ -1,7 +1,7 @@
 ## Privacy policy for SocksDroid
 
 SocksDroid is a generic VPN application that connects to a SOCKS5 server specified by the user.
-SocksDroid RU checks the exit country once after opening a VPN session. It requests
+This SocksDroid fork checks the exit country once after opening a VPN session. It requests
 `https://ipinfo.io/country` through the configured SOCKS5 server. IPinfo sees the
 outbound IP of that proxy connection. Proxy credentials are used for authentication
 with the SOCKS5 server and are never included in the HTTPS request to IPinfo.
