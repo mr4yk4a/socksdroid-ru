@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_back">Назад</string>
     <string name="dashboard_settings">Настройки</string>
     <string name="dashboard_exit">Страна выхода прокси</string>
     <string name="status_idle">Отключено</string>

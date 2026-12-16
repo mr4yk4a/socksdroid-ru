@@ -15,7 +15,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
 import android.os.SystemClock;
-import android.view.MenuItem;
+import android.service.quicksettings.TileService;
 
 import net.typeblog.socks.util.AppLanguage;
 import net.typeblog.socks.util.ProfileManager;
@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     private boolean bound;
     private boolean requestingPermission;
     private boolean remoteControls;
+    private boolean openingSettings;
     private int tileAction;
     private int state = VPN_IDLE;
     private int pendingState = VPN_IDLE;
@@ -93,8 +94,12 @@ public class MainActivity extends Activity {
             requestingPermission = savedInstanceState.getBoolean("requestingPermission");
             tileAction = savedInstanceState.getInt("tileAction");
         }
-        getFragmentManager().addOnBackStackChangedListener(this::updateToolbar);
-        updateToolbar();
+        getFragmentManager().addOnBackStackChangedListener(() -> {
+            openingSettings = false;
+            if (getFragmentManager().getBackStackEntryCount() == 0) {
+                refreshDashboard();
+            }
+        });
     }
 
     @Override
@@ -107,6 +112,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (TileService.ACTION_QS_TILE_PREFERENCES.equals(intent.getAction())) {
+            getFragmentManager().popBackStack(SETTINGS, android.app.FragmentManager.POP_BACK_STACK_INCLUSIVE);
+        }
         tileAction = readTileAction(intent);
         refreshDashboard();
         runTileAction();
@@ -153,7 +161,9 @@ public class MainActivity extends Activity {
     }
 
     void openSettings() {
-        if (getFragmentManager().getBackStackEntryCount() == 0) {
+        // commit() is asynchronous. Ignore taps until the back stack is updated.
+        if (!openingSettings && getFragmentManager().getBackStackEntryCount() == 0) {
+            openingSettings = true;
             getFragmentManager().beginTransaction()
                     .replace(android.R.id.content, new ProfileFragment())
                     .addToBackStack(SETTINGS).commit();
@@ -162,29 +172,6 @@ public class MainActivity extends Activity {
 
     boolean usesRemoteControls() {
         return remoteControls;
-    }
-
-    private void updateToolbar() {
-        if (getActionBar() == null) {
-            return;
-        }
-        if (getFragmentManager().getBackStackEntryCount() > 0) {
-            getActionBar().setTitle(R.string.dashboard_settings);
-            getActionBar().setDisplayHomeAsUpEnabled(true);
-            getActionBar().show();
-        } else {
-            getActionBar().hide();
-            refreshDashboard();
-        }
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == android.R.id.home && getFragmentManager().getBackStackEntryCount() > 0) {
-            getFragmentManager().popBackStack();
-            return true;
-        }
-        return super.onOptionsItemSelected(item);
     }
 
     boolean isVpnRunning() {

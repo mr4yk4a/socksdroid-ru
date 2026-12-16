@@ -4,6 +4,7 @@
     <string name="app_name" translatable="false">SocksDroid</string>
     <string name="dashboard_name" translatable="false">SocksDroid</string>
     <string name="dashboard_protocol" translatable="false">SOCKS5</string>
+    <string name="settings_back">Back</string>
     <string name="dashboard_settings">Settings</string>
     <string name="dashboard_exit">Proxy exit country</string>
     <string name="status_idle">Disconnected</string>

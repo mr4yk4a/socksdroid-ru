@@ -15,9 +15,10 @@ import android.preference.ListPreference;
 import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
-import android.view.Menu;
+import android.view.LayoutInflater;
 import android.view.MenuItem;
-import android.view.MenuInflater;
+import android.view.ViewGroup;
+import android.widget.Toolbar;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ListView;
@@ -57,7 +58,6 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         addPreferencesFromResource(R.xml.settings);
-        setHasOptionsMenu(!usesRemote());
         mManager = new ProfileManager(getActivity().getApplicationContext());
         initPreferences();
         initTvActions();
@@ -69,8 +69,19 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
     }
 
     @Override
+    public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.profile_settings, container, false);
+    }
+
+    @Override
     public void onViewCreated(View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        Toolbar toolbar = view.findViewById(R.id.settings_toolbar);
+        toolbar.setNavigationOnClickListener(button -> getFragmentManager().popBackStack());
+        if (!usesRemote()) {
+            toolbar.inflateMenu(R.menu.main);
+            toolbar.setOnMenuItemClickListener(this::onOptionsItemSelected);
+        }
         if (usesRemote()) {
             ListView list = view.findViewById(android.R.id.list);
             list.setSelector(R.drawable.tv_list_selector);
@@ -95,12 +106,6 @@ public class ProfileFragment extends PreferenceFragment implements Preference.On
             action.run();
             return true;
         });
-    }
-
-    @Override
-    public void onCreateOptionsMenu(Menu menu, MenuInflater inflater) {
-        super.onCreateOptionsMenu(menu, inflater);
-        inflater.inflate(R.menu.main, menu);
     }
 
     @Override
